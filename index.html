@@ -152,7 +152,7 @@
     .controls input[type="text"] {
       min-width: 180px;
       flex: 1;
-      max-width: 260px;
+      max-width: 240px;
     }
 
     .table-wrap { overflow-x: auto; }
@@ -164,7 +164,7 @@
     }
 
     th, td {
-      padding: 10px 12px;
+      padding: 12px 12px 10px;
       border-bottom: 1px solid var(--border);
       text-align: left;
     }
@@ -179,6 +179,24 @@
     td.num, th.num {
       text-align: right;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .num-wrap {
+      position: relative;
+      display: inline-block;
+      padding-top: 6px;
+    }
+
+    .diff-badge {
+      position: absolute;
+      top: -6px;
+      right: 0;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #2563eb;
+      line-height: 1;
+      white-space: nowrap;
     }
 
     .badge {
@@ -239,6 +257,12 @@
             <option value="EXPERT">EXPERT</option>
             <option value="MASTER">MASTER</option>
             <option value="ULTIMA">ULTIMA</option>
+          </select>
+          <select id="update-filter">
+            <option value="ALL">すべて表示</option>
+            <option value="SCORE">点数更新あり</option>
+            <option value="PLAY">回数更新あり</option>
+            <option value="ANY">いずれか更新あり</option>
           </select>
           <select id="sort-select">
             <option value="playCount_desc">プレイ回数（多い順）</option>
@@ -313,6 +337,7 @@
     const statusEl = document.getElementById("status");
     const searchInput = document.getElementById("search-input");
     const diffFilter = document.getElementById("diff-filter");
+    const updateFilter = document.getElementById("update-filter");
     const sortSelect = document.getElementById("sort-select");
     const countInfo = document.getElementById("count-info");
     const tbody = document.getElementById("song-tbody");
@@ -329,30 +354,50 @@
 
     function mergeSongs(baseSongs, incomingSongs) {
       const map = new Map();
-      const add = (song) => {
+
+      baseSongs.forEach((song) => {
+        if (!song || !song.title || !song.difficulty) return;
+        const key = `${song.title}__${song.difficulty}`;
+        map.set(key, {
+          title: song.title,
+          difficulty: song.difficulty,
+          playCount: Number(song.playCount) || 0,
+          score: Number(song.score) || 0,
+          playCountDiff: 0,
+          scoreDiff: 0,
+        });
+      });
+
+      incomingSongs.forEach((song) => {
         if (!song || !song.title || !song.difficulty) return;
         const key = `${song.title}__${song.difficulty}`;
         const prev = map.get(key);
         const playCount = Number(song.playCount) || 0;
         const score = Number(song.score) || 0;
+
         if (!prev) {
           map.set(key, {
             title: song.title,
             difficulty: song.difficulty,
             playCount,
             score,
+            playCountDiff: 0,
+            scoreDiff: 0,
           });
         } else {
+          const newPlayCount = Math.max(prev.playCount, playCount);
+          const newScore = Math.max(prev.score, score);
           map.set(key, {
             title: song.title,
             difficulty: song.difficulty,
-            playCount: Math.max(prev.playCount, playCount),
-            score: Math.max(prev.score, score),
+            playCount: newPlayCount,
+            score: newScore,
+            playCountDiff: Math.max(0, newPlayCount - prev.playCount),
+            scoreDiff: Math.max(0, newScore - prev.score),
           });
         }
-      };
-      baseSongs.forEach(add);
-      incomingSongs.forEach(add);
+      });
+
       return Array.from(map.values());
     }
 
@@ -393,11 +438,19 @@
     function renderTable() {
       const query = searchInput.value.trim().toLowerCase();
       const diff = diffFilter.value;
+      const updateMode = updateFilter.value;
       const sortMode = sortSelect.value;
 
       let filtered = allSongs.filter((song) => {
         if (diff !== "ALL" && song.difficulty !== diff) return false;
         if (query && !song.title.toLowerCase().includes(query)) return false;
+
+        const hasScoreDiff = (Number(song.scoreDiff) || 0) > 0;
+        const hasPlayDiff = (Number(song.playCountDiff) || 0) > 0;
+        if (updateMode === "SCORE" && !hasScoreDiff) return false;
+        if (updateMode === "PLAY" && !hasPlayDiff) return false;
+        if (updateMode === "ANY" && !hasScoreDiff && !hasPlayDiff) return false;
+
         return true;
       });
 
@@ -419,14 +472,23 @@
         return;
       }
 
-      tbody.innerHTML = filtered.map((song) => `
+      tbody.innerHTML = filtered.map((song) => {
+        const playDiffHtml = song.playCountDiff > 0
+          ? `<span class="diff-badge">+${Number(song.playCountDiff).toLocaleString()}</span>`
+          : "";
+        const scoreDiffHtml = song.scoreDiff > 0
+          ? `<span class="diff-badge">+${Number(song.scoreDiff).toLocaleString()}</span>`
+          : "";
+
+        return `
         <tr>
           <td>${escapeHtml(song.title)}</td>
           <td><span class="badge ${escapeHtml(song.difficulty)}">${escapeHtml(song.difficulty)}</span></td>
-          <td class="num">${Number(song.playCount).toLocaleString()} 回</td>
-          <td class="num">${Number(song.score).toLocaleString()}</td>
+          <td class="num"><span class="num-wrap">${playDiffHtml}${Number(song.playCount).toLocaleString()} 回</span></td>
+          <td class="num"><span class="num-wrap">${scoreDiffHtml}${Number(song.score).toLocaleString()}</span></td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
     }
 
     async function saveToCloud(songs) {
@@ -532,6 +594,7 @@
 
     searchInput.addEventListener("input", renderTable);
     diffFilter.addEventListener("change", renderTable);
+    updateFilter.addEventListener("change", renderTable);
     sortSelect.addEventListener("change", renderTable);
   </script>
 </body>

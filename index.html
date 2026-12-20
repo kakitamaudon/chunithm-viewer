@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHUNITHM プレイ回数ビューワー</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e5e7eb;
+      --basic: #16a34a;
+      --advanced: #d97706;
+      --expert: #dc2626;
+      --master: #7e22ce;
+      --ultima: #111827;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 6px;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin: 0 0 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .dropzone p {
+      margin: 0 0 10px;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .file-btn {
+      display: inline-block;
+      padding: 9px 16px;
+      border-radius: 6px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .file-btn:hover { background: var(--primary-hover); }
+
+    input[type="file"] { display: none; }
+
+    .status {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .controls-left {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      flex: 1;
+    }
+
+    input[type="text"], select {
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+
+    .controls input[type="text"] {
+      min-width: 200px;
+      flex: 1;
+      max-width: 280px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th {
+      background: #f9fafb;
+      font-size: 0.85rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    td.num, th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--master);
+    }
+
+    .badge.BASIC { background: var(--basic); }
+    .badge.ADVANCED { background: var(--advanced); }
+    .badge.EXPERT { background: var(--expert); }
+    .badge.MASTER { background: var(--master); }
+    .badge.ULTIMA { background: var(--ultima); }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 0;
+    }
+
+    .note {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>CHUNITHM プレイ回数ビューワー</h1>
+    <p class="subtitle">JSONファイルを読み込むか、CHUNITHM-NETからブックマークレットで自動送信して表示します（データはサーバーに送信されません）。</p>
+
+    <div class="card">
+      <div id="dropzone" class="dropzone">
+        <p>ここに <strong>chunithm_data.json</strong> をドラッグ＆ドロップ</p>
+        <label class="file-btn" for="file-input">ファイルを選択</label>
+        <input type="file" id="file-input" accept=".json,application/json" />
+      </div>
+      <div id="status" class="status"></div>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div class="controls-left">
+          <input type="text" id="search-input" placeholder="曲名で検索..." />
+          <select id="diff-filter">
+            <option value="ALL">すべての難易度</option>
+            <option value="BASIC">BASIC</option>
+            <option value="ADVANCED">ADVANCED</option>
+            <option value="EXPERT">EXPERT</option>
+            <option value="MASTER">MASTER</option>
+            <option value="ULTIMA">ULTIMA</option>
+          </select>
+          <select id="sort-select">
+            <option value="playCount_desc">プレイ回数（多い順）</option>
+            <option value="playCount_asc">プレイ回数（少ない順）</option>
+            <option value="score_desc">スコア（高い順）</option>
+            <option value="score_asc">スコア（低い順）</option>
+            <option value="title_asc">曲名順</option>
+          </select>
+        </div>
+        <div id="count-info" class="note">0 件</div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>曲名</th>
+              <th>難易度</th>
+              <th class="num">プレイ回数</th>
+              <th class="num">スコア</th>
+            </tr>
+          </thead>
+          <tbody id="song-tbody">
+            <tr>
+              <td colspan="4" class="empty">JSONファイルを読み込むか、ブックマークレットから送信してください</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allSongs = [];
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("file-input");
+    const statusEl = document.getElementById("status");
+    const searchInput = document.getElementById("search-input");
+    const diffFilter = document.getElementById("diff-filter");
+    const sortSelect = document.getElementById("sort-select");
+    const countInfo = document.getElementById("count-info");
+    const tbody = document.getElementById("song-tbody");
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function renderTable() {
+      const query = searchInput.value.trim().toLowerCase();
+      const diff = diffFilter.value;
+      const sortMode = sortSelect.value;
+
+      let filtered = allSongs.filter((song) => {
+        if (diff !== "ALL" && song.difficulty !== diff) return false;
+        if (query && !song.title.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        switch (sortMode) {
+          case "playCount_desc": return b.playCount - a.playCount || b.score - a.score;
+          case "playCount_asc": return a.playCount - b.playCount || a.score - b.score;
+          case "score_desc": return b.score - a.score || b.playCount - a.playCount;
+          case "score_asc": return a.score - b.score || a.playCount - b.playCount;
+          case "title_asc": return a.title.localeCompare(b.title, "ja");
+          default: return 0;
+        }
+      });
+
+      countInfo.textContent = `${filtered.length} 件 / 全 ${allSongs.length} 件`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">該当する楽曲がありません</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((song) => `
+        <tr>
+          <td>${escapeHtml(song.title)}</td>
+          <td><span class="badge ${escapeHtml(song.difficulty)}">${escapeHtml(song.difficulty)}</span></td>
+          <td class="num">${Number(song.playCount).toLocaleString()} 回</td>
+          <td class="num">${Number(song.score).toLocaleString()}</td>
+        </tr>
+      `).join("");
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const list = Array.isArray(parsed) ? parsed : (parsed.songs || []);
+          if (!Array.isArray(list)) {
+            throw new Error("JSONの形式が想定と異なります。");
+          }
+          allSongs = list;
+          statusEl.textContent = `読み込み完了：${file.name}（${allSongs.length} 件）`;
+          renderTable();
+        } catch (err) {
+          statusEl.textContent = `読み込みエラー：${err.message}`;
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("dragover");
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    // ブックマークレットから postMessage で送られたデータを自動反映
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || data.type !== "CHUNITHM_DATA" || !Array.isArray(data.songs)) {
+        return;
+      }
+
+      allSongs = data.songs;
+      statusEl.textContent = `自動読み込み完了：${data.difficulty || ""}（${allSongs.length} 件）`;
+      renderTable();
+    });
+
+    searchInput.addEventListener("input", renderTable);
+    diffFilter.addEventListener("change", renderTable);
+    sortSelect.addEventListener("change", renderTable);
+  </script>
+</body>
+</html>

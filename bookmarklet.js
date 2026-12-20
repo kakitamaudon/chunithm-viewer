@@ -19,7 +19,6 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const parser = new DOMParser();
 
-  // 進捗オーバーレイ
   const overlay = document.createElement("div");
   overlay.style.cssText =
     "position:fixed;inset:0;background:rgba(0,0,0,0.85);color:#fff;z-index:99999;" +
@@ -39,14 +38,13 @@
   let aborted = false;
 
   try {
-    // 1. ジャンル選択ページからトークンを取得
     phaseEl.textContent = "トークンを取得中...";
     const genreRes = await fetch(GENRE_URL, { credentials: "same-origin" });
     const genreDoc = parser.parseFromString(await genreRes.text(), "text/html");
     const genreForm = genreDoc.querySelector("form");
 
     const baseParams = new URLSearchParams();
-    baseParams.set("genre", "99"); // 全ジャンル
+    baseParams.set("genre", "99");
     if (genreForm) {
       genreForm.querySelectorAll("input[name]").forEach((inp) => {
         if (inp.type !== "submit" && inp.name !== "genre") {
@@ -55,7 +53,6 @@
       });
     }
 
-    // 2. 各難易度の一覧 → 詳細（プレイ回数）を取得
     for (const diff of DIFFS) {
       if (aborted) break;
 

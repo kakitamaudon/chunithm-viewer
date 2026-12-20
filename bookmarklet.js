@@ -3,7 +3,6 @@
   const GENRE_URL = "/chuni-mobile/html/mobile/record/musicGenre/";
   const DETAIL_URL = "/chuni-mobile/html/mobile/record/musicGenre/sendMusicDetail/";
 
-  // 高速化設定（制限が出る場合は CONCURRENCY を 1、WAIT_MS を 600 に戻してください）
   const CONCURRENCY = 2; // 同時に取得する曲数
   const WAIT_MS = 400;   // 1セットごとの待機時間（ミリ秒）
 
@@ -174,7 +173,7 @@
   const openAndSend = () => {
     const win = window.open(VIEWER_URL, "_blank");
     if (!win) {
-      alert("ポップアップがブロックされました。下の「ビューワーを開く」をタップしてください。");
+      alert("ポップアップがブロックされました。ブラウザの設定でポップアップを許可してください。");
       return;
     }
     const timer = setInterval(() => {
@@ -187,12 +186,11 @@
     setTimeout(() => clearInterval(timer), 20000);
   };
 
-  openAndSend();
-
+  // 自動での window.open() をやめ、最初からボタンで開くように変更
   overlay.innerHTML =
-    `<h2 style="margin:0 0 10px;">完了！（合計 ${allSongs.length} 曲）</h2>` +
-    `<p style="font-size:13px;margin:0 0 16px;">ビューワーを開いてデータを自動送信しています。</p>` +
-    `<button id="chuni-resend" style="padding:10px 18px;border:none;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;margin-bottom:10px;">ビューワーを開く / 再送信</button>` +
+    `<h2 style="margin:0 0 10px;">取得完了！（合計 ${allSongs.length} 曲）</h2>` +
+    `<p style="font-size:13px;margin:0 0 16px;">下のボタンをタップすると、ビューワーが開いてデータが自動送信されます。</p>` +
+    `<button id="chuni-resend" style="padding:12px 24px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:15px;font-weight:bold;cursor:pointer;margin-bottom:12px;">ビューワーを開く / 送信</button>` +
     `<button id="chuni-close" style="padding:8px 16px;border:1px solid #fff;border-radius:6px;background:transparent;color:#fff;cursor:pointer;">閉じる</button>`;
 
   document.getElementById("chuni-resend").onclick = openAndSend;

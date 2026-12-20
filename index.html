@@ -80,7 +80,7 @@
       font-weight: 700;
     }
 
-    button, .file-btn {
+    button {
       display: inline-block;
       padding: 9px 14px;
       border: none;
@@ -93,7 +93,7 @@
       white-space: nowrap;
     }
 
-    button:hover, .file-btn:hover { background: var(--primary-hover); }
+    button:hover { background: var(--primary-hover); }
     button.outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
     button.outline:hover { background: #f3f4f6; }
     button.secondary { background: var(--secondary); }
@@ -109,31 +109,19 @@
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     }
 
-    .dropzone {
-      border: 2px dashed var(--border);
-      border-radius: 8px;
-      padding: 18px;
-      text-align: center;
-      transition: border-color 0.2s, background 0.2s;
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
     }
-
-    .dropzone.dragover {
-      border-color: var(--primary);
-      background: #eff6ff;
-    }
-
-    .dropzone p {
-      margin: 0 0 10px;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-
-    input[type="file"] { display: none; }
 
     .status {
-      margin-top: 10px;
       font-size: 0.9rem;
       font-weight: 600;
+      color: var(--text);
     }
 
     .controls {
@@ -236,16 +224,11 @@
     </div>
 
     <div class="card">
-      <div id="dropzone" class="dropzone">
-        <p>ブックマークレットから自動反映されるか、ここに <strong>chunithm_data.json</strong> をドロップしてください</p>
-        <label class="file-btn" for="file-input">JSONを選択</label>
-        <input type="file" id="file-input" accept=".json,application/json" />
-        <button id="save-cloud-btn" class="secondary" style="margin-left:8px;" disabled>クラウドに同期</button>
+      <div class="status-bar">
+        <div id="status" class="status">ブックマークレットからデータを送信すると自動で反映されます。</div>
+        <button id="save-cloud-btn" class="secondary" disabled>クラウドに同期</button>
       </div>
-      <div id="status" class="status"></div>
-    </div>
 
-    <div class="card">
       <div class="controls">
         <div class="controls-left">
           <input type="text" id="search-input" placeholder="曲名で検索..." />
@@ -280,7 +263,7 @@
           </thead>
           <tbody id="song-tbody">
             <tr>
-              <td colspan="4" class="empty">ブックマークレットから取得するか、JSONファイルを読み込んでください</td>
+              <td colspan="4" class="empty">ブックマークレットから取得してください</td>
             </tr>
           </tbody>
         </table>
@@ -327,8 +310,6 @@
     const logoutBtn = document.getElementById("logout-btn");
     const userInfo = document.getElementById("user-info");
     const saveCloudBtn = document.getElementById("save-cloud-btn");
-    const dropzone = document.getElementById("dropzone");
-    const fileInput = document.getElementById("file-input");
     const statusEl = document.getElementById("status");
     const searchInput = document.getElementById("search-input");
     const diffFilter = document.getElementById("diff-filter");
@@ -346,7 +327,6 @@
       saveCloudBtn.disabled = !(currentUser && allSongs.length > 0);
     }
 
-    // 同じ曲・難易度は、プレイ回数・スコアが高い方を優先してマージ
     function mergeSongs(baseSongs, incomingSongs) {
       const map = new Map();
       const add = (song) => {
@@ -376,7 +356,6 @@
       return Array.from(map.values());
     }
 
-    // ゲスト（localStorage）に保存
     function saveAsGuest(songs) {
       try {
         localStorage.setItem(
@@ -391,7 +370,6 @@
       }
     }
 
-    // ゲスト（localStorage）から読み込み
     function loadGuestData() {
       try {
         const raw = localStorage.getItem(GUEST_STORAGE_KEY);
@@ -465,7 +443,6 @@
       }
     }
 
-    // 起動時にゲストデータがあれば即座に表示
     const initialGuest = loadGuestData();
     if (initialGuest && initialGuest.songs.length > 0) {
       allSongs = initialGuest.songs;
@@ -473,7 +450,6 @@
       statusEl.textContent = `ゲストデータを表示中（${allSongs.length} 件 / 更新: ${new Date(initialGuest.updatedAt).toLocaleString("ja-JP")}）。Googleでログインすると同期されます。`;
     }
 
-    // 認証状態の監視（ログインしたらゲストデータとクラウドデータを自動同期）
     onAuthStateChanged(auth, async (user) => {
       currentUser = user;
       if (user) {
@@ -492,7 +468,6 @@
           const guestSongs = guest ? guest.songs : [];
 
           if (guestSongs.length > 0) {
-            // ゲストデータがある場合 → クラウドとマージして保存
             const merged = mergeSongs(cloudSongs, guestSongs);
             allSongs = merged;
             renderTable();
@@ -501,13 +476,11 @@
             clearGuestData();
             statusEl.textContent = `ゲストの記録をGoogleアカウントに同期しました！（合計 ${merged.length} 件）`;
           } else if (cloudSongs.length > 0) {
-            // ゲストデータがなくクラウドにある場合 → そのまま復元
             allSongs = cloudSongs;
             renderTable();
             updateSaveButton();
             statusEl.textContent = `Googleアカウントの記録を復元しました（${allSongs.length} 件 / 更新: ${new Date(cloudUpdatedAt).toLocaleString("ja-JP")}）`;
           } else if (allSongs.length > 0) {
-            // 画面にだけあるデータがある場合 → 保存
             await saveToCloud(allSongs);
           } else {
             statusEl.textContent = "まだ保存された記録がありません。ブックマークレットで取得すると自動保存されます。";
@@ -538,7 +511,6 @@
 
     saveCloudBtn.addEventListener("click", () => saveToCloud(allSongs));
 
-    // データの受け入れ共通処理（未ログインならゲスト保存、ログイン済みならクラウド保存）
     async function applyIncomingSongs(songs, sourceLabel) {
       allSongs = mergeSongs(allSongs, songs);
       renderTable();
@@ -551,27 +523,6 @@
         statusEl.textContent = `${sourceLabel}をゲストとして保存しました（${allSongs.length} 件）。「Googleでログイン」を押すとアカウントに同期されます。`;
       }
     }
-
-    function handleFile(file) {
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          const list = Array.isArray(parsed) ? parsed : (parsed.songs || []);
-          if (!Array.isArray(list)) throw new Error("JSON形式が想定と異なります。");
-          await applyIncomingSongs(list, file.name);
-        } catch (err) {
-          statusEl.textContent = `読み込みエラー：${err.message}`;
-        }
-      };
-      reader.readAsText(file, "UTF-8");
-    }
-
-    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
-    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
-    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
-    dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); handleFile(e.dataTransfer.files[0]); });
 
     window.addEventListener("message", async (event) => {
       const data = event.data;

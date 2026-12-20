@@ -117,9 +117,16 @@
           const title = el.querySelector(".music_title")?.textContent.trim();
           const scoreText = el.querySelector(".play_musicdata_highscore .text_b")?.textContent || "0";
           const score = parseInt(scoreText.replace(/,/g, ""), 10) || 0;
+
+          // FC / AJ ランプの判定
+          const imgSrcs = [...el.querySelectorAll(".play_musicdata_icon img, img")]
+            .map((img) => (img.getAttribute("src") || "").toLowerCase());
+          const isAJ = imgSrcs.some((src) => src.includes("alljustice"));
+          const isFC = imgSrcs.some((src) => src.includes("fullcombo"));
+
           const params = new URLSearchParams();
           el.querySelectorAll("input[name]").forEach((i) => params.append(i.name, i.value));
-          return { title, score, params };
+          return { title, score, isAJ, isFC, params };
         })
         .filter((x) => x.title && x.score > 0);
 
@@ -147,6 +154,8 @@
           difficulty: diff.name,
           playCount: r.playCount,
           score: b.score,
+          isAJ: b.isAJ,
+          isFC: b.isFC,
         });
       }
     }

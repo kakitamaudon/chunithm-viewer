@@ -3,6 +3,10 @@
   const GENRE_URL = "/chuni-mobile/html/mobile/record/musicGenre/";
   const DETAIL_URL = "/chuni-mobile/html/mobile/record/musicGenre/sendMusicDetail/";
 
+  // 高速化設定（制限が出る場合は CONCURRENCY を 1、WAIT_MS を 600 に戻してください）
+  const CONCURRENCY = 2; // 同時に取得する曲数
+  const WAIT_MS = 400;   // 1セットごとの待機時間（ミリ秒）
+
   const DIFFS = [
     { name: "BASIC", url: "/chuni-mobile/html/mobile/record/musicGenre/sendBasic", selector: ".bg_basic" },
     { name: "ADVANCED", url: "/chuni-mobile/html/mobile/record/musicGenre/sendAdvanced", selector: ".bg_advanced" },
@@ -25,10 +29,10 @@
     "display:flex;flex-direction:column;align-items:center;justify-content:center;" +
     "font-family:sans-serif;padding:20px;text-align:center;";
   overlay.innerHTML =
-    `<h2 style="margin:0 0 10px;">全難易度データ取得中</h2>` +
+    `<h2 style="margin:0 0 10px;">全難易度データ取得中（高速モード）</h2>` +
     `<div id="chuni-phase" style="font-weight:bold;margin-bottom:6px;">準備中...</div>` +
     `<div id="chuni-prog" style="font-size:14px;">-</div>` +
-    `<p style="font-size:12px;opacity:0.8;margin-top:14px;">※曲数が多い場合は数分かかります。<br>画面を閉じずにお待ちください。</p>`;
+    `<p style="font-size:12px;opacity:0.8;margin-top:14px;">※全曲のプレイ回数を正確に取得しています。<br>画面を閉じずにお待ちください。</p>`;
   document.body.appendChild(overlay);
 
   const phaseEl = document.getElementById("chuni-phase");
@@ -36,6 +40,42 @@
 
   const allSongs = [];
   let aborted = false;
+
+  async function fetchPlayCount(b, selector) {
+    let playCount = 0;
+    let success = false;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) await sleep(2000);
+      try {
+        const detailRes = await fetch(DETAIL_URL, {
+          method: "POST",
+          body: b.params,
+          credentials: "same-origin",
+        });
+        if (detailRes.url.includes("nError") || detailRes.url.toLowerCase().includes("login")) {
+          continue;
+        }
+        const detailDoc = parser.parseFromString(await detailRes.text(), "text/html");
+        const target = detailDoc.querySelector(selector) || detailDoc;
+        for (const td of target.querySelectorAll(".musicdata_score_title")) {
+          if (td.textContent.includes("プレイ回数")) {
+            const m = td.nextElementSibling?.textContent?.replace(/,/g, "").match(/\d+/);
+            if (m) {
+              playCount = parseInt(m[0], 10);
+              success = true;
+              break;
+            }
+          }
+        }
+        if (success) break;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    return { playCount, success };
+  }
 
   try {
     phaseEl.textContent = "トークンを取得中...";
@@ -58,7 +98,7 @@
 
       phaseEl.textContent = `[${diff.name}] 楽曲一覧を取得中...`;
       progEl.textContent = "一覧を読み込んでいます";
-      await sleep(500);
+      await sleep(350);
 
       const listRes = await fetch(diff.url, {
         method: "POST",
@@ -87,59 +127,37 @@
       phaseEl.textContent = `[${diff.name}] プレイ回数取得中（全 ${played.length} 曲）`;
 
       let consecutiveErrors = 0;
-      for (let i = 0; i < played.length; i++) {
-        const b = played[i];
-        progEl.textContent = `${i + 1} / ${played.length} : ${b.title}`;
+      for (let i = 0; i < played.length; i += CONCURRENCY) {
+        const batch = played.slice(i, i + CONCURRENCY);
+        progEl.textContent = `${Math.min(i + CONCURRENCY, played.length)} / ${played.length} : ${batch[0].title}`;
 
-        let playCount = 0;
-        let success = false;
+        const results = await Promise.all(
+          batch.map((b) => fetchPlayCount(b, diff.selector))
+        );
 
-        for (let attempt = 0; attempt < 2; attempt++) {
-          await sleep(attempt === 0 ? 600 : 2500);
-          try {
-            const detailRes = await fetch(DETAIL_URL, {
-              method: "POST",
-              body: b.params,
-              credentials: "same-origin",
-            });
-            if (detailRes.url.includes("nError") || detailRes.url.toLowerCase().includes("login")) {
-              continue;
-            }
-            const detailDoc = parser.parseFromString(await detailRes.text(), "text/html");
-            const target = detailDoc.querySelector(diff.selector) || detailDoc;
-            for (const td of target.querySelectorAll(".musicdata_score_title")) {
-              if (td.textContent.includes("プレイ回数")) {
-                const m = td.nextElementSibling?.textContent?.replace(/,/g, "").match(/\d+/);
-                if (m) {
-                  playCount = parseInt(m[0], 10);
-                  success = true;
-                  break;
-                }
-              }
-            }
-            if (success) break;
-          } catch (e) {
-            console.error(e);
+        for (let j = 0; j < batch.length; j++) {
+          const b = batch[j];
+          const r = results[j];
+          if (!r.success) {
+            consecutiveErrors++;
+          } else {
+            consecutiveErrors = 0;
           }
+          allSongs.push({
+            title: b.title,
+            difficulty: diff.name,
+            playCount: r.playCount,
+            score: b.score,
+          });
         }
 
-        if (!success) {
-          consecutiveErrors++;
-          if (consecutiveErrors >= 5) {
-            alert(`[${diff.name}] 連続エラーが発生したため、ここまでのデータを送信します。`);
-            aborted = true;
-            break;
-          }
-        } else {
-          consecutiveErrors = 0;
+        if (consecutiveErrors >= 6) {
+          alert(`[${diff.name}] 連続エラーが発生したため、ここまでのデータを送信します。`);
+          aborted = true;
+          break;
         }
 
-        allSongs.push({
-          title: b.title,
-          difficulty: diff.name,
-          playCount,
-          score: b.score,
-        });
+        await sleep(WAIT_MS);
       }
     }
   } catch (err) {

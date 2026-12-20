@@ -3,8 +3,8 @@
   const GENRE_URL = "/chuni-mobile/html/mobile/record/musicGenre/";
   const DETAIL_URL = "/chuni-mobile/html/mobile/record/musicGenre/sendMusicDetail/";
 
-  const CONCURRENCY = 2; // 同時に取得する曲数
-  const WAIT_MS = 400;   // 1セットごとの待機時間（ミリ秒）
+  // サーバー側の混線を防ぐため 1（順番取得）に設定
+  const WAIT_MS = 350; // 1曲ごとの待機時間（制限が出る場合は 500〜600 に戻してください）
 
   const DIFFS = [
     { name: "BASIC", url: "/chuni-mobile/html/mobile/record/musicGenre/sendBasic", selector: ".bg_basic" },
@@ -28,10 +28,10 @@
     "display:flex;flex-direction:column;align-items:center;justify-content:center;" +
     "font-family:sans-serif;padding:20px;text-align:center;";
   overlay.innerHTML =
-    `<h2 style="margin:0 0 10px;">全難易度データ取得中（高速モード）</h2>` +
+    `<h2 style="margin:0 0 10px;">全難易度データ取得中</h2>` +
     `<div id="chuni-phase" style="font-weight:bold;margin-bottom:6px;">準備中...</div>` +
     `<div id="chuni-prog" style="font-size:14px;">-</div>` +
-    `<p style="font-size:12px;opacity:0.8;margin-top:14px;">※全曲のプレイ回数を正確に取得しています。<br>画面を閉じずにお待ちください。</p>`;
+    `<p style="font-size:12px;opacity:0.8;margin-top:14px;">※混線を防ぐため1曲ずつ正確に取得しています。<br>画面を閉じずにお待ちください。</p>`;
   document.body.appendChild(overlay);
 
   const phaseEl = document.getElementById("chuni-phase");
@@ -45,7 +45,7 @@
     let success = false;
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) await sleep(2000);
+      await sleep(attempt === 0 ? WAIT_MS : 2000);
       try {
         const detailRes = await fetch(DETAIL_URL, {
           method: "POST",
@@ -126,37 +126,28 @@
       phaseEl.textContent = `[${diff.name}] プレイ回数取得中（全 ${played.length} 曲）`;
 
       let consecutiveErrors = 0;
-      for (let i = 0; i < played.length; i += CONCURRENCY) {
-        const batch = played.slice(i, i + CONCURRENCY);
-        progEl.textContent = `${Math.min(i + CONCURRENCY, played.length)} / ${played.length} : ${batch[0].title}`;
+      for (let i = 0; i < played.length; i++) {
+        const b = played[i];
+        progEl.textContent = `${i + 1} / ${played.length} : ${b.title}`;
 
-        const results = await Promise.all(
-          batch.map((b) => fetchPlayCount(b, diff.selector))
-        );
-
-        for (let j = 0; j < batch.length; j++) {
-          const b = batch[j];
-          const r = results[j];
-          if (!r.success) {
-            consecutiveErrors++;
-          } else {
-            consecutiveErrors = 0;
+        const r = await fetchPlayCount(b, diff.selector);
+        if (!r.success) {
+          consecutiveErrors++;
+          if (consecutiveErrors >= 5) {
+            alert(`[${diff.name}] 連続エラーが発生したため、ここまでのデータを送信します。`);
+            aborted = true;
+            break;
           }
-          allSongs.push({
-            title: b.title,
-            difficulty: diff.name,
-            playCount: r.playCount,
-            score: b.score,
-          });
+        } else {
+          consecutiveErrors = 0;
         }
 
-        if (consecutiveErrors >= 6) {
-          alert(`[${diff.name}] 連続エラーが発生したため、ここまでのデータを送信します。`);
-          aborted = true;
-          break;
-        }
-
-        await sleep(WAIT_MS);
+        allSongs.push({
+          title: b.title,
+          difficulty: diff.name,
+          playCount: r.playCount,
+          score: b.score,
+        });
       }
     }
   } catch (err) {
@@ -186,7 +177,6 @@
     setTimeout(() => clearInterval(timer), 20000);
   };
 
-  // 自動での window.open() をやめ、最初からボタンで開くように変更
   overlay.innerHTML =
     `<h2 style="margin:0 0 10px;">取得完了！（合計 ${allSongs.length} 曲）</h2>` +
     `<p style="font-size:13px;margin:0 0 16px;">下のボタンをタップすると、ビューワーが開いてデータが自動送信されます。</p>` +

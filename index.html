@@ -199,7 +199,6 @@
       white-space: nowrap;
     }
 
-    /* FC（金色） / AJ（虹色） バッジ */
     .lamp-fc {
       display: inline-block;
       margin-left: 6px;
@@ -356,6 +355,8 @@
     const GUEST_STORAGE_KEY = "chunithm_viewer_guest_data";
     let currentUser = null;
     let allSongs = [];
+    let isSyncing = false;
+    const processedBatches = new Set();
 
     const loginBtn = document.getElementById("login-btn");
     const logoutBtn = document.getElementById("logout-btn");
@@ -376,7 +377,7 @@
     }
 
     function updateSaveButton() {
-      saveCloudBtn.disabled = !(currentUser && allSongs.length > 0);
+      saveCloudBtn.disabled = !(currentUser && allSongs.length > 0) || isSyncing;
     }
 
     function mergeSongs(baseSongs, incomingSongs) {
@@ -534,7 +535,9 @@
     }
 
     async function saveToCloud(songs) {
-      if (!currentUser || !Array.isArray(songs) || songs.length === 0) return;
+      if (!currentUser || !Array.isArray(songs) || songs.length === 0 || isSyncing) return;
+      isSyncing = true;
+      updateSaveButton();
       try {
         statusEl.textContent = "Googleアカウントと同期中...";
         await setDoc(doc(db, "users", currentUser.uid), {
@@ -544,6 +547,9 @@
         statusEl.textContent = `同期完了！（全 ${songs.length} 件をGoogleアカウントに保存しました）`;
       } catch (err) {
         statusEl.textContent = `保存エラー：${err.message}`;
+      } finally {
+        isSyncing = false;
+        updateSaveButton();
       }
     }
 
@@ -631,6 +637,18 @@
     window.addEventListener("message", async (event) => {
       const data = event.data;
       if (!data || data.type !== "CHUNITHM_DATA" || !Array.isArray(data.songs)) return;
+
+      // 送信元へ受信完了を通知して再送ループを即停止させる
+      if (event.source && data.batchId) {
+        event.source.postMessage({ type: "CHUNITHM_DATA_ACK", batchId: data.batchId }, "*");
+      }
+
+      // すでに処理済みの batchId なら無視（重複同期を防止）
+      if (data.batchId) {
+        if (processedBatches.has(data.batchId)) return;
+        processedBatches.add(data.batchId);
+      }
+
       await applyIncomingSongs(data.songs, "ブックマークレットのデータ");
     });
 

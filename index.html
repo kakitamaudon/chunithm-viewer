@@ -12,6 +12,8 @@
       --muted: #6b7280;
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
+      --secondary: #059669;
+      --secondary-hover: #047857;
       --border: #e5e7eb;
       --basic: #16a34a;
       --advanced: #d97706;
@@ -36,16 +38,57 @@
       padding: 0 16px;
     }
 
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
     h1 {
       font-size: 1.5rem;
-      margin: 0 0 6px;
+      margin: 0;
     }
 
     .subtitle {
       font-size: 0.9rem;
       color: var(--muted);
-      margin: 0 0 16px;
+      margin: 4px 0 0;
     }
+
+    .auth-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .user-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    button, .file-btn {
+      display: inline-block;
+      padding: 9px 14px;
+      border: none;
+      border-radius: 6px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button:hover, .file-btn:hover { background: var(--primary-hover); }
+    button.outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    button.outline:hover { background: #f3f4f6; }
+    button.secondary { background: var(--secondary); }
+    button.secondary:hover { background: var(--secondary-hover); }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
 
     .card {
       background: var(--card);
@@ -59,9 +102,8 @@
     .dropzone {
       border: 2px dashed var(--border);
       border-radius: 8px;
-      padding: 24px;
+      padding: 18px;
       text-align: center;
-      cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
     }
 
@@ -72,22 +114,9 @@
 
     .dropzone p {
       margin: 0 0 10px;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       color: var(--muted);
     }
-
-    .file-btn {
-      display: inline-block;
-      padding: 9px 16px;
-      border-radius: 6px;
-      background: var(--primary);
-      color: #fff;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .file-btn:hover { background: var(--primary-hover); }
 
     input[type="file"] { display: none; }
 
@@ -95,7 +124,6 @@
       margin-top: 10px;
       font-size: 0.9rem;
       font-weight: 600;
-      color: var(--text);
     }
 
     .controls {
@@ -124,9 +152,9 @@
     }
 
     .controls input[type="text"] {
-      min-width: 200px;
+      min-width: 180px;
       flex: 1;
-      max-width: 280px;
+      max-width: 260px;
     }
 
     .table-wrap { overflow-x: auto; }
@@ -185,14 +213,24 @@
 </head>
 <body>
   <div class="container">
-    <h1>CHUNITHM プレイ回数ビューワー</h1>
-    <p class="subtitle">JSONファイルを読み込むか、CHUNITHM-NETからブックマークレットで自動送信して表示します（データはサーバーに送信されません）。</p>
+    <div class="header">
+      <div>
+        <h1>CHUNITHM プレイ回数ビューワー</h1>
+        <p class="subtitle">Googleアカウントでログインすると、取得した全難易度の記録を自動で保存・復元できます。</p>
+      </div>
+      <div class="auth-box">
+        <span id="user-info" class="user-name"></span>
+        <button id="login-btn">Googleでログイン</button>
+        <button id="logout-btn" class="outline" style="display:none;">ログアウト</button>
+      </div>
+    </div>
 
     <div class="card">
       <div id="dropzone" class="dropzone">
-        <p>ここに <strong>chunithm_data.json</strong> をドラッグ＆ドロップ</p>
-        <label class="file-btn" for="file-input">ファイルを選択</label>
+        <p>ブックマークレットから自動反映されるか、ここに <strong>chunithm_data.json</strong> をドロップしてください</p>
+        <label class="file-btn" for="file-input">JSONを選択</label>
         <input type="file" id="file-input" accept=".json,application/json" />
+        <button id="save-cloud-btn" class="secondary" style="margin-left:8px;" disabled>クラウドに保存</button>
       </div>
       <div id="status" class="status"></div>
     </div>
@@ -232,7 +270,7 @@
           </thead>
           <tbody id="song-tbody">
             <tr>
-              <td colspan="4" class="empty">JSONファイルを読み込むか、ブックマークレットから送信してください</td>
+              <td colspan="4" class="empty">Googleログインしてデータを復元するか、ブックマークレットから取得してください</td>
             </tr>
           </tbody>
         </table>
@@ -240,9 +278,44 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBH7icWfNA_lVy3cOyUAwM826rm0p1ns-8",
+      authDomain: "chunithm-viewer.firebaseapp.com",
+      projectId: "chunithm-viewer",
+      storageBucket: "chunithm-viewer.firebasestorage.app",
+      messagingSenderId: "194962631319",
+      appId: "1:194962631319:web:a8bec05146bd38a800d7d2",
+      measurementId: "G-CSVJR68197"
+    };[cite: 2]
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    let currentUser = null;
     let allSongs = [];
 
+    const loginBtn = document.getElementById("login-btn");
+    const logoutBtn = document.getElementById("logout-btn");
+    const userInfo = document.getElementById("user-info");
+    const saveCloudBtn = document.getElementById("save-cloud-btn");
     const dropzone = document.getElementById("dropzone");
     const fileInput = document.getElementById("file-input");
     const statusEl = document.getElementById("status");
@@ -256,6 +329,10 @@
       const div = document.createElement("div");
       div.textContent = text;
       return div.innerHTML;
+    }
+
+    function updateSaveButton() {
+      saveCloudBtn.disabled = !(currentUser && allSongs.length > 0);
     }
 
     function renderTable() {
@@ -297,19 +374,82 @@
       `).join("");
     }
 
+    async function saveToCloud(songs) {
+      if (!currentUser || !Array.isArray(songs) || songs.length === 0) return;
+      try {
+        statusEl.textContent = "Googleアカウントに保存中...";
+        await setDoc(doc(db, "users", currentUser.uid), {
+          updatedAt: new Date().toISOString(),
+          songs,
+        });
+        statusEl.textContent = `保存完了！（全 ${songs.length} 件をGoogleアカウントに記録しました）`;
+      } catch (err) {
+        statusEl.textContent = `保存エラー：${err.message}`;
+      }
+    }
+
+    async function loadFromCloud(uid) {
+      try {
+        const snap = await getDoc(doc(db, "users", uid));
+        if (snap.exists()) {
+          const data = snap.data();
+          allSongs = Array.isArray(data.songs) ? data.songs : [];
+          statusEl.textContent = `前回の記録を復元しました（${allSongs.length} 件 / 更新: ${new Date(data.updatedAt).toLocaleString("ja-JP")}）`;
+          renderTable();
+          updateSaveButton();
+        } else {
+          statusEl.textContent = "まだ保存された記録がありません。ブックマークレットで取得すると自動保存されます。";
+        }
+      } catch (err) {
+        statusEl.textContent = `読み込みエラー：${err.message}`;
+      }
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (user) {
+        userInfo.textContent = `${user.displayName || user.email} さん`;
+        loginBtn.style.display = "none";
+        logoutBtn.style.display = "inline-block";
+        if (allSongs.length === 0) {
+          await loadFromCloud(user.uid);
+        }
+      } else {
+        userInfo.textContent = "";
+        loginBtn.style.display = "inline-block";
+        logoutBtn.style.display = "none";
+      }
+      updateSaveButton();
+    });
+
+    loginBtn.addEventListener("click", async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        statusEl.textContent = `ログイン失敗：${err.message}`;
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+      statusEl.textContent = "ログアウトしました。";
+    });
+
+    saveCloudBtn.addEventListener("click", () => saveToCloud(allSongs));
+
     function handleFile(file) {
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         try {
           const parsed = JSON.parse(e.target.result);
           const list = Array.isArray(parsed) ? parsed : (parsed.songs || []);
-          if (!Array.isArray(list)) {
-            throw new Error("JSONの形式が想定と異なります。");
-          }
+          if (!Array.isArray(list)) throw new Error("JSON形式が想定と異なります。");
           allSongs = list;
           statusEl.textContent = `読み込み完了：${file.name}（${allSongs.length} 件）`;
           renderTable();
+          updateSaveButton();
+          if (currentUser) await saveToCloud(allSongs);
         } catch (err) {
           statusEl.textContent = `読み込みエラー：${err.message}`;
         }
@@ -318,32 +458,23 @@
     }
 
     fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); handleFile(e.dataTransfer.files[0]); });
 
-    dropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropzone.classList.add("dragover");
-    });
-
-    dropzone.addEventListener("dragleave", () => {
-      dropzone.classList.remove("dragover");
-    });
-
-    dropzone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropzone.classList.remove("dragover");
-      handleFile(e.dataTransfer.files[0]);
-    });
-
-    // ブックマークレットから postMessage で送られたデータを自動反映
-    window.addEventListener("message", (event) => {
+    window.addEventListener("message", async (event) => {
       const data = event.data;
-      if (!data || data.type !== "CHUNITHM_DATA" || !Array.isArray(data.songs)) {
-        return;
-      }
+      if (!data || data.type !== "CHUNITHM_DATA" || !Array.isArray(data.songs)) return;
 
       allSongs = data.songs;
-      statusEl.textContent = `自動読み込み完了：${data.difficulty || ""}（${allSongs.length} 件）`;
       renderTable();
+      updateSaveButton();
+
+      if (currentUser) {
+        await saveToCloud(allSongs);
+      } else {
+        statusEl.textContent = `自動読み込み完了（${allSongs.length} 件）。右上の「Googleでログイン」を押して保存できます。`;
+      }
     });
 
     searchInput.addEventListener("input", renderTable);
@@ -351,4 +482,5 @@
     sortSelect.addEventListener("change", renderTable);
   </script>
 </body>
+</html>
 </html>
